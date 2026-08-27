@@ -1,0 +1,544 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>OPD Visit Executive Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --ink: #123044;
+      --muted: #637588;
+      --line: #d8e3ea;
+      --panel: #ffffff;
+      --bg-a: #eff9ff;
+      --bg-b: #fff6e8;
+      --teal: #00a7a5;
+      --blue: #2563eb;
+      --pink: #e85d9e;
+      --amber: #f59e0b;
+      --green: #22a06b;
+      --red: #ef4444;
+      --violet: #7c3aed;
+      --shadow: 0 18px 50px rgba(25, 70, 100, .14);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Tahoma, "Noto Sans Thai", Arial, sans-serif;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at 15% 10%, rgba(0, 167, 165, .18), transparent 34%),
+        radial-gradient(circle at 90% 0%, rgba(232, 93, 158, .18), transparent 30%),
+        linear-gradient(135deg, var(--bg-a), #fff 45%, var(--bg-b));
+      min-height: 100vh;
+    }
+    header {
+      padding: 22px clamp(16px, 3vw, 34px) 14px;
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 16px;
+      align-items: end;
+    }
+    h1 { margin: 0; font-size: clamp(24px, 3vw, 38px); letter-spacing: 0; }
+    .subtitle { margin: 6px 0 0; color: var(--muted); font-size: 14px; }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; }
+    button, .file-btn, input, select {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #fff;
+      color: var(--ink);
+      font: inherit;
+    }
+    button, .file-btn {
+      min-height: 40px;
+      padding: 9px 13px;
+      cursor: pointer;
+      box-shadow: 0 8px 20px rgba(31, 78, 121, .08);
+    }
+    button.primary, .file-btn.primary { background: linear-gradient(135deg, var(--teal), var(--blue)); color: #fff; border: 0; }
+    button.hot { background: linear-gradient(135deg, var(--pink), var(--amber)); color: #fff; border: 0; }
+    input[type=file] { display: none; }
+    main { padding: 0 clamp(16px, 3vw, 34px) 34px; }
+    .filters {
+      background: rgba(255,255,255,.82);
+      backdrop-filter: blur(18px);
+      border: 1px solid rgba(255,255,255,.75);
+      border-radius: 8px;
+      box-shadow: var(--shadow);
+      padding: 16px;
+      display: grid;
+      grid-template-columns: repeat(6, minmax(145px, 1fr));
+      gap: 12px;
+      position: sticky;
+      top: 0;
+      z-index: 5;
+    }
+    label { font-size: 12px; font-weight: 700; color: #385267; display: grid; gap: 5px; }
+    select, input[type=date], input[type=search] { width: 100%; min-height: 38px; padding: 8px 9px; }
+    .kpis { display: grid; grid-template-columns: repeat(6, minmax(145px, 1fr)); gap: 13px; margin: 18px 0; }
+    .kpi {
+      background: var(--panel);
+      border: 1px solid rgba(216,227,234,.75);
+      border-radius: 8px;
+      padding: 14px;
+      box-shadow: var(--shadow);
+      min-height: 104px;
+    }
+    .kpi span { display: block; color: var(--muted); font-size: 12px; font-weight: 700; }
+    .kpi strong { display: block; font-size: clamp(22px, 2.3vw, 31px); margin-top: 7px; line-height: 1.08; }
+    .kpi em { display: block; margin-top: 7px; font-style: normal; color: #718295; font-size: 12px; }
+    .grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 14px; }
+    .panel {
+      background: rgba(255,255,255,.92);
+      border: 1px solid rgba(216,227,234,.85);
+      border-radius: 8px;
+      box-shadow: var(--shadow);
+      padding: 14px;
+      min-width: 0;
+    }
+    .span-3 { grid-column: span 3; } .span-4 { grid-column: span 4; } .span-5 { grid-column: span 5; }
+    .span-6 { grid-column: span 6; } .span-7 { grid-column: span 7; } .span-8 { grid-column: span 8; } .span-12 { grid-column: span 12; }
+    .panel h2 { margin: 0 0 8px; font-size: 16px; }
+    .caption { margin: 8px 0 0; color: var(--muted); font-size: 12px; line-height: 1.45; }
+    .chartbox { height: 310px; }
+    .chartbox.short { height: 250px; }
+    table { border-collapse: collapse; width: 100%; font-size: 12px; }
+    th, td { padding: 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+    th { color: #385267; background: #f6fbff; position: sticky; top: 0; }
+    .table-wrap { max-height: 430px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
+    .pill { display: inline-flex; align-items: center; min-height: 24px; padding: 2px 8px; border-radius: 999px; background: #e9f7ff; font-weight: 700; }
+    .status { color: var(--muted); font-size: 12px; margin-top: 8px; }
+    .interactive-bar {
+      margin: 12px 0 0;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .chip {
+      border: 1px solid rgba(0, 167, 165, .25);
+      background: #ecfeff;
+      color: #075985;
+      border-radius: 999px;
+      min-height: 30px;
+      padding: 5px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .chip.warn { background: #fff7ed; border-color: rgba(245, 158, 11, .3); color: #92400e; }
+    .table-tools {
+      display: grid;
+      grid-template-columns: minmax(220px, 1fr) auto auto;
+      gap: 10px;
+      margin: 0 0 10px;
+      align-items: center;
+    }
+    .hint { color: var(--muted); font-size: 12px; }
+    th.sortable { cursor: pointer; user-select: none; }
+    th.sortable::after { content: " ⇅"; color: #94a3b8; font-weight: 400; }
+    tr.is-hot td { background: #fff7ed; }
+    .panel canvas { cursor: pointer; }
+    @media (max-width: 1180px) {
+      .filters, .kpis { grid-template-columns: repeat(3, 1fr); }
+      .span-3, .span-4, .span-5, .span-6, .span-7, .span-8 { grid-column: span 12; }
+    }
+    @media (max-width: 720px) {
+      header { grid-template-columns: 1fr; }
+      .actions { justify-content: flex-start; }
+      .filters, .kpis { grid-template-columns: 1fr; position: static; }
+      .table-tools { grid-template-columns: 1fr; }
+      .chartbox { height: 280px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>OPD Visit Executive Dashboard</h1>
+      <p class="subtitle">ภาพรวมบริการผู้ป่วยนอก: volume, access, clinical mix, quality experience, cost, lab, medication และ workforce coverage</p>
+      <div id="sourceStatus" class="status">พร้อมนำเข้า Excel หรือเชื่อมต่อ Google Sheet Web App URL</div>
+    </div>
+    <div class="actions">
+      <label class="file-btn primary" for="excelFile">นำเข้า Excel</label>
+      <input id="excelFile" type="file" accept=".xlsx,.xls,.csv" />
+      <button id="exportCsv" class="hot">ส่งออก CSV</button>
+      <button id="exportJson">ส่งออก JSON</button>
+      <button id="loadSheet">โหลดจาก Google Sheet</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="filters">
+      <label>Google Sheet Web App URL<input id="gasUrl" type="search" placeholder="วาง URL จาก GAS ที่นี่" /></label>
+      <label>วันที่เริ่ม<input id="dateFrom" type="date" /></label>
+      <label>วันที่สิ้นสุด<input id="dateTo" type="date" /></label>
+      <label>คลินิก<select id="clinicFilter"><option value="">ทั้งหมด</option></select></label>
+      <label>Triage<select id="triageFilter"><option value="">ทั้งหมด</option></select></label>
+      <label>กลุ่มอายุ<select id="ageFilter"><option value="">ทั้งหมด</option></select></label>
+      <label>สิทธิการรักษา<select id="coverageFilter"><option value="">ทั้งหมด</option></select></label>
+      <label>Diagnosis<select id="diagnosisFilter"><option value="">ทั้งหมด</option></select></label>
+      <label>Disposition<select id="dispositionFilter"><option value="">ทั้งหมด</option></select></label>
+      <label>โรคเรื้อรัง<select id="chronicFilter"><option value="">ทั้งหมด</option><option value="Y">Y</option><option value="N">N</option></select></label>
+      <label>Lab<select id="labFilter"><option value="">ทั้งหมด</option></select></label>
+      <label>พยาบาล<select id="nurseFilter"><option value="">ทั้งหมด</option></select></label>
+    </section>
+    <section class="interactive-bar">
+      <button id="resetFilters" class="primary">ล้างตัวกรอง</button>
+      <button id="focusRisk">โหมดติดตามความเสี่ยง</button>
+      <button id="focusCost">โหมดติดตามค่าใช้จ่าย</button>
+      <button id="focusExperience">โหมดประสบการณ์ผู้ป่วย</button>
+      <span id="activeFilters" class="hint">ยังไม่มีตัวกรองเพิ่มเติม</span>
+    </section>
+
+    <section class="kpis" id="kpis"></section>
+
+    <section class="grid">
+      <article class="panel span-6"><h2>จำนวน visit รายเดือน</h2><div class="chartbox"><canvas id="monthlyChart"></canvas></div><p class="caption">ติดตามแนวโน้ม demand ของ OPD ตามเดือน เพื่อใช้วางแผน capacity, ตารางคลินิก และกำลังคนล่วงหน้า</p></article>
+      <article class="panel span-6"><h2>Clinic mix และเวลารอ</h2><div class="chartbox"><canvas id="clinicChart"></canvas></div><p class="caption">เปรียบเทียบปริมาณ visit กับเวลารอเฉลี่ยรายคลินิก เพื่อหา clinic ที่มีทั้ง demand สูงและ access pressure สูง</p></article>
+      <article class="panel span-4"><h2>Triage mix</h2><div class="chartbox short"><canvas id="triageChart"></canvas></div><p class="caption">แสดงความเร่งด่วนของผู้ป่วย ใช้ประกอบการจัดช่องทาง fast track และ skill mix ของทีมบริการ</p></article>
+      <article class="panel span-4"><h2>สิทธิการรักษา</h2><div class="chartbox short"><canvas id="coverageChart"></canvas></div><p class="caption">สะท้อน payer mix และบริบทด้านการเบิกจ่าย ซึ่งสัมพันธ์กับต้นทุนและรูปแบบบริการที่ใช้</p></article>
+      <article class="panel span-4"><h2>Disposition</h2><div class="chartbox short"><canvas id="dispositionChart"></canvas></div><p class="caption">ติดตามผลลัพธ์หลังรับบริการ เช่น กลับบ้าน นัดติดตาม ส่งต่อ หรือส่ง ER เพื่อประเมินความต่อเนื่องและความรุนแรงของเคส</p></article>
+      <article class="panel span-7"><h2>Top diagnosis</h2><div class="chartbox"><canvas id="diagnosisChart"></canvas></div><p class="caption">ระบุกลุ่มโรคหลักที่สร้างภาระงานให้ OPD เพื่อกำหนด disease program, patient education และ chronic care pathway</p></article>
+      <article class="panel span-5"><h2>Cost profile</h2><div class="chartbox"><canvas id="costChart"></canvas></div><p class="caption">แยกค่าใช้จ่ายเฉลี่ยรายคลินิก เพื่อเห็นพื้นที่ high-cost และใช้วิเคราะห์ drug, lab และ service cost ต่อไป</p></article>
+      <article class="panel span-6"><h2>Wait vs satisfaction</h2><div class="chartbox"><canvas id="scatterChart"></canvas></div><p class="caption">เชื่อมโยงเวลารอกับความพึงพอใจของผู้รับบริการ เพื่อระบุคลินิกที่ควรปรับ flow หรือ communication experience</p></article>
+      <article class="panel span-6"><h2>Nurse workload coverage</h2><div class="chartbox"><canvas id="nurseChart"></canvas></div><p class="caption">แสดงจำนวน visit ที่พยาบาลแต่ละคนให้บริการ ใช้ติดตามการกระจาย workload และความต่อเนื่องของทีมบริการ</p></article>
+      <article class="panel span-12"><h2>ตารางรายละเอียด OPD Visit</h2><div class="table-tools"><input id="tableSearch" type="search" placeholder="ค้นหาในตาราง: HN, คลินิก, diagnosis, พยาบาล..." /><button id="showTopRows">แสดง 500 แถวแรก</button><span id="tableCount" class="hint"></span></div><div class="table-wrap"><table id="detailTable"></table></div><p class="caption">ตารางนี้แสดงข้อมูลระดับ visit ที่ผ่านตัวกรองทั้งหมด ครอบคลุมผู้ป่วย คลินิก triage diagnosis service time satisfaction cost lab medication และพยาบาลผู้ให้บริการ</p></article>
+    </section>
+  </main>
+
+  <script>
+    const GOOGLE_SHEET_WEB_APP_URL = "https://script.google.com/macros/s/AKfycbx3v6C-DzMBFoswkBASJ2LjAstMUEJ5-GyuihOTksSRmC5JgRz0pELAT47VN5RUmXTqgw/exec";
+    const THAI_HEADERS = {
+      visitId: ["Visit_ID"], hn: ["HN"], date: ["วันที่รับบริการ", "Visit_Date"], time: ["เวลา"],
+      clinic: ["คลินิก"], sex: ["เพศ"], age: ["อายุ"], ageGroup: ["กลุ่มอายุ"], subdistrict: ["ตำบล"],
+      coverage: ["สิทธิการรักษา"], complaint: ["อาการสำคัญ"], triage: ["Triage"], diagnosis: ["Diagnosis_TH", "Diagnosis", "Diagnosis_EN"],
+      chronic: ["โรคเรื้อรัง"], service1: ["บริการ_1"], service2: ["บริการ_2"], service3: ["บริการ_3"],
+      standardMin: ["เวลาบริการมาตรฐาน_นาที"], drug1: ["ยา_1"], drugQty1: ["จำนวนยา_1"], drug2: ["ยา_2"], drugQty2: ["จำนวนยา_2"], drug3: ["ยา_3"], drugQty3: ["จำนวนยา_3"],
+      drugCost: ["ค่ายารวม"], lab: ["Lab"], labCost: ["ค่าLab"], serviceCost: ["ค่าบริการ"], totalCost: ["ค่าใช้จ่ายรวม"],
+      disposition: ["Disposition"], nurseId: ["Nurse_ID"], nurseName: ["พยาบาลผู้ให้บริการ"], waitMin: ["เวลารอ_นาที"], serviceMin: ["เวลารับบริการ_นาที"], satisfaction: ["ความพึงพอใจ"]
+    };
+    const palette = ["#00a7a5", "#2563eb", "#e85d9e", "#f59e0b", "#22a06b", "#7c3aed", "#ef4444", "#14b8a6", "#f97316", "#0ea5e9"];
+    let rawRows = [];
+    let filteredRows = [];
+    let charts = {};
+    let tableSort = { key: "dateText", dir: "desc" };
+    let tableLimit = 500;
+
+    const $ = id => document.getElementById(id);
+    const fmt = n => Number(n || 0).toLocaleString("th-TH", { maximumFractionDigits: 1 });
+    const money = n => Number(n || 0).toLocaleString("th-TH", { maximumFractionDigits: 0 }) + " บาท";
+    const avg = (rows, key) => rows.length ? rows.reduce((s, r) => s + (+r[key] || 0), 0) / rows.length : 0;
+    const sum = (rows, key) => rows.reduce((s, r) => s + (+r[key] || 0), 0);
+    const uniq = arr => [...new Set(arr.filter(v => v !== undefined && v !== null && String(v).trim() !== ""))];
+    const get = (obj, names) => {
+      for (const n of names) if (obj[n] !== undefined) return obj[n];
+      return "";
+    };
+    const excelDate = v => {
+      if (v instanceof Date) return v;
+      if (typeof v === "number") return new Date(Math.round((v - 25569) * 86400 * 1000));
+      const s = String(v || "").trim();
+      if (!s) return null;
+      const d = new Date(s);
+      return isNaN(d) ? null : d;
+    };
+    const isoDate = d => d ? new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10) : "";
+    const triageScore = t => ({ "ฉุกเฉิน": 5, "เร่งด่วน": 4, "กึ่งเร่งด่วน": 3, "ไม่เร่งด่วน": 2 })[t] || 1;
+
+    function normalizeRow(row) {
+      const d = excelDate(get(row, THAI_HEADERS.date));
+      const qty = ["drugQty1", "drugQty2", "drugQty3"].reduce((s, k) => s + (+get(row, THAI_HEADERS[k]) || 0), 0);
+      return {
+        visitId: get(row, THAI_HEADERS.visitId),
+        hn: get(row, THAI_HEADERS.hn),
+        date: d,
+        dateText: isoDate(d),
+        time: get(row, THAI_HEADERS.time),
+        clinic: String(get(row, THAI_HEADERS.clinic) || "ไม่ระบุ"),
+        sex: get(row, THAI_HEADERS.sex),
+        age: +get(row, THAI_HEADERS.age) || 0,
+        ageGroup: String(get(row, THAI_HEADERS.ageGroup) || "ไม่ระบุ"),
+        subdistrict: get(row, THAI_HEADERS.subdistrict),
+        coverage: String(get(row, THAI_HEADERS.coverage) || "ไม่ระบุ"),
+        complaint: get(row, THAI_HEADERS.complaint),
+        triage: String(get(row, THAI_HEADERS.triage) || "ไม่ระบุ"),
+        triageScore: triageScore(String(get(row, THAI_HEADERS.triage) || "")),
+        diagnosis: String(get(row, THAI_HEADERS.diagnosis) || "ไม่ระบุ"),
+        chronic: String(get(row, THAI_HEADERS.chronic) || "ไม่ระบุ"),
+        services: [get(row, THAI_HEADERS.service1), get(row, THAI_HEADERS.service2), get(row, THAI_HEADERS.service3)].filter(Boolean).join(" | "),
+        standardMin: +get(row, THAI_HEADERS.standardMin) || 0,
+        medicationQty: qty,
+        drugCost: +get(row, THAI_HEADERS.drugCost) || 0,
+        lab: String(get(row, THAI_HEADERS.lab) || "None"),
+        labCost: +get(row, THAI_HEADERS.labCost) || 0,
+        serviceCost: +get(row, THAI_HEADERS.serviceCost) || 0,
+        totalCost: +get(row, THAI_HEADERS.totalCost) || 0,
+        disposition: String(get(row, THAI_HEADERS.disposition) || "ไม่ระบุ"),
+        nurseId: get(row, THAI_HEADERS.nurseId),
+        nurseName: String(get(row, THAI_HEADERS.nurseName) || "ไม่ระบุ"),
+        waitMin: +get(row, THAI_HEADERS.waitMin) || 0,
+        serviceMin: +get(row, THAI_HEADERS.serviceMin) || 0,
+        satisfaction: +get(row, THAI_HEADERS.satisfaction) || 0
+      };
+    }
+
+    function groupBy(rows, key) {
+      const map = new Map();
+      rows.forEach(r => {
+        const k = typeof key === "function" ? key(r) : r[key];
+        if (!map.has(k)) map.set(k, []);
+        map.get(k).push(r);
+      });
+      return [...map.entries()].map(([name, list]) => ({ name, list, visits: list.length }));
+    }
+    function ranked(rows, key, limit = 10) {
+      return groupBy(rows, key).sort((a, b) => b.visits - a.visits).slice(0, limit);
+    }
+    function setStatus(text) { $("sourceStatus").textContent = text; }
+    function escapeHtml(v) {
+      return String(v ?? "").replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[m]));
+    }
+    function setSelectFilter(id, value) {
+      const el = $(id);
+      if (!el) return;
+      const exists = [...el.options].some(o => o.value === value);
+      if (exists) {
+        el.value = value;
+        applyFilters();
+      }
+    }
+    function resetFilters(keepDates = false) {
+      document.querySelectorAll(".filters select").forEach(el => el.value = "");
+      if (!keepDates) {
+        $("dateFrom").value = "";
+        $("dateTo").value = "";
+      }
+      $("tableSearch").value = "";
+      tableLimit = 500;
+      populateFilters();
+      applyFilters();
+    }
+    function updateActiveFilters() {
+      const labels = [];
+      document.querySelectorAll(".filters select").forEach(el => {
+        if (el.value) labels.push(`${el.closest("label").childNodes[0].textContent}: ${el.value}`);
+      });
+      if ($("dateFrom").value || $("dateTo").value) labels.push(`วันที่: ${$("dateFrom").value || "เริ่มต้น"} ถึง ${$("dateTo").value || "ล่าสุด"}`);
+      $("activeFilters").innerHTML = labels.length
+        ? labels.map(x => `<button class="chip" title="คลิกเพื่อล้างตัวกรองทั้งหมด">${escapeHtml(x)}</button>`).join("")
+        : "ยังไม่มีตัวกรองเพิ่มเติม";
+    }
+
+    function populateFilters() {
+      const controls = [
+        ["clinicFilter", "clinic"], ["triageFilter", "triage"], ["ageFilter", "ageGroup"], ["coverageFilter", "coverage"],
+        ["diagnosisFilter", "diagnosis"], ["dispositionFilter", "disposition"], ["labFilter", "lab"], ["nurseFilter", "nurseName"]
+      ];
+      controls.forEach(([id, key]) => {
+        const select = $(id), current = select.value;
+        select.innerHTML = '<option value="">ทั้งหมด</option>' + uniq(rawRows.map(r => r[key])).sort().map(v => `<option>${String(v).replaceAll("<", "&lt;")}</option>`).join("");
+        select.value = [...select.options].some(o => o.value === current) ? current : "";
+      });
+      const dates = rawRows.map(r => r.dateText).filter(Boolean).sort();
+      if (dates.length && !$("dateFrom").value) $("dateFrom").value = dates[0];
+      if (dates.length && !$("dateTo").value) $("dateTo").value = dates[dates.length - 1];
+    }
+
+    function applyFilters() {
+      const from = $("dateFrom").value, to = $("dateTo").value;
+      const filters = {
+        clinic: $("clinicFilter").value, triage: $("triageFilter").value, ageGroup: $("ageFilter").value,
+        coverage: $("coverageFilter").value, diagnosis: $("diagnosisFilter").value, disposition: $("dispositionFilter").value,
+        chronic: $("chronicFilter").value, lab: $("labFilter").value, nurseName: $("nurseFilter").value
+      };
+      filteredRows = rawRows.filter(r => {
+        if (from && r.dateText < from) return false;
+        if (to && r.dateText > to) return false;
+        return Object.entries(filters).every(([k, v]) => !v || r[k] === v);
+      });
+      updateActiveFilters();
+      render();
+    }
+
+    function kpi(label, value, note) {
+      return `<div class="kpi"><span>${label}</span><strong>${value}</strong><em>${note}</em></div>`;
+    }
+    function renderKpis(rows) {
+      const urgent = rows.filter(r => ["ฉุกเฉิน", "เร่งด่วน"].includes(r.triage)).length;
+      const chronic = rows.filter(r => r.chronic === "Y").length;
+      const lab = rows.filter(r => r.lab && r.lab !== "None").length;
+      $("kpis").innerHTML = [
+        kpi("Visits", fmt(rows.length), `${fmt(uniq(rows.map(r => r.hn)).length)} HN ไม่ซ้ำ`),
+        kpi("เวลารอเฉลี่ย", fmt(avg(rows, "waitMin")) + " นาที", "access และ patient flow"),
+        kpi("เวลารับบริการเฉลี่ย", fmt(avg(rows, "serviceMin")) + " นาที", "service workload"),
+        kpi("ความพึงพอใจ", fmt(avg(rows, "satisfaction")), "คะแนนเฉลี่ย"),
+        kpi("เร่งด่วน/ฉุกเฉิน", fmt(rows.length ? urgent / rows.length * 100 : 0) + "%", "clinical risk mix"),
+        kpi("ค่าใช้จ่ายรวม", money(sum(rows, "totalCost")), `${money(avg(rows, "totalCost"))}/visit`),
+        kpi("โรคเรื้อรัง", fmt(rows.length ? chronic / rows.length * 100 : 0) + "%", "continuity care"),
+        kpi("ส่ง Lab", fmt(rows.length ? lab / rows.length * 100 : 0) + "%", "diagnostic utilization"),
+        kpi("จำนวนยา", fmt(sum(rows, "medicationQty")), "รวมทุก visit"),
+        kpi("พยาบาล", fmt(uniq(rows.map(r => r.nurseId || r.nurseName)).length), "ผู้ให้บริการไม่ซ้ำ"),
+        kpi("คลินิก", fmt(uniq(rows.map(r => r.clinic)).length), "service lines"),
+        kpi("Triage score", fmt(avg(rows, "triageScore")), "severity index")
+      ].join("");
+    }
+
+    function chart(id, type, data, options = {}, clickHandler = null) {
+      if (charts[id]) charts[id].destroy();
+      charts[id] = new Chart($(id), {
+        type,
+        data,
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { position: "bottom" } },
+          onClick: (event, elements, chartObj) => {
+            if (!elements.length || !clickHandler) return;
+            const point = elements[0];
+            const label = chartObj.data.labels?.[point.index];
+            const raw = chartObj.data.datasets?.[point.datasetIndex]?.data?.[point.index];
+            clickHandler(label, raw, point);
+          },
+          ...options
+        }
+      });
+    }
+    function renderCharts(rows) {
+      const byMonth = groupBy(rows, r => (r.dateText || "").slice(0, 7)).filter(g => g.name).sort((a, b) => a.name.localeCompare(b.name));
+      chart("monthlyChart", "line", { labels: byMonth.map(g => g.name), datasets: [{ label: "Visits", data: byMonth.map(g => g.visits), borderColor: palette[1], backgroundColor: "rgba(37,99,235,.16)", fill: true, tension: .35 }, { label: "Wait min", data: byMonth.map(g => avg(g.list, "waitMin")), borderColor: palette[2], tension: .35 }] }, {}, label => {
+        $("dateFrom").value = `${label}-01`;
+        const end = new Date(`${label}-01T00:00:00`);
+        end.setMonth(end.getMonth() + 1);
+        end.setDate(0);
+        $("dateTo").value = isoDate(end);
+        applyFilters();
+      });
+      const clinic = ranked(rows, "clinic", 12);
+      chart("clinicChart", "bar", { labels: clinic.map(g => g.name), datasets: [{ label: "Visits", data: clinic.map(g => g.visits), backgroundColor: palette[0] }, { label: "Wait min", data: clinic.map(g => avg(g.list, "waitMin")), backgroundColor: palette[3] }] }, { scales: { x: { ticks: { maxRotation: 55, minRotation: 25 } } } }, label => setSelectFilter("clinicFilter", label));
+      const triage = ranked(rows, "triage", 8);
+      chart("triageChart", "doughnut", { labels: triage.map(g => g.name), datasets: [{ data: triage.map(g => g.visits), backgroundColor: palette }] }, {}, label => setSelectFilter("triageFilter", label));
+      const coverage = ranked(rows, "coverage", 8);
+      chart("coverageChart", "pie", { labels: coverage.map(g => g.name), datasets: [{ data: coverage.map(g => g.visits), backgroundColor: palette.slice().reverse() }] }, {}, label => setSelectFilter("coverageFilter", label));
+      const disposition = ranked(rows, "disposition", 8);
+      chart("dispositionChart", "doughnut", { labels: disposition.map(g => g.name), datasets: [{ data: disposition.map(g => g.visits), backgroundColor: palette }] }, {}, label => setSelectFilter("dispositionFilter", label));
+      const diagnosis = ranked(rows, "diagnosis", 10);
+      chart("diagnosisChart", "bar", { labels: diagnosis.map(g => g.name), datasets: [{ label: "Visits", data: diagnosis.map(g => g.visits), backgroundColor: palette[5] }] }, { indexAxis: "y" }, label => setSelectFilter("diagnosisFilter", label));
+      const cost = ranked(rows, "clinic", 10).sort((a, b) => avg(b.list, "totalCost") - avg(a.list, "totalCost"));
+      chart("costChart", "bar", { labels: cost.map(g => g.name), datasets: [{ label: "Avg cost", data: cost.map(g => avg(g.list, "totalCost")), backgroundColor: palette[2] }, { label: "Avg lab cost", data: cost.map(g => avg(g.list, "labCost")), backgroundColor: palette[4] }] }, { scales: { x: { ticks: { maxRotation: 55, minRotation: 25 } } } }, label => setSelectFilter("clinicFilter", label));
+      const scatter = groupBy(rows, "clinic").map(g => ({ x: avg(g.list, "waitMin"), y: avg(g.list, "satisfaction"), r: Math.max(4, Math.min(18, Math.sqrt(g.visits))), clinic: g.name }));
+      chart("scatterChart", "bubble", { datasets: [{ label: "Clinic", data: scatter, backgroundColor: "rgba(232,93,158,.55)", borderColor: palette[2] }] }, { scales: { x: { title: { display: true, text: "Wait min" } }, y: { title: { display: true, text: "Satisfaction" }, min: 0, max: 5 } } }, (label, raw) => raw?.clinic && setSelectFilter("clinicFilter", raw.clinic));
+      const nurse = ranked(rows, "nurseName", 12);
+      chart("nurseChart", "bar", { labels: nurse.map(g => g.name), datasets: [{ label: "Visits", data: nurse.map(g => g.visits), backgroundColor: palette[6] }] }, { indexAxis: "y" }, label => setSelectFilter("nurseFilter", label));
+    }
+
+    function renderTable(rows) {
+      const cols = [
+        ["dateText", "วันที่"], ["visitId", "Visit"], ["hn", "HN"], ["clinic", "คลินิก"], ["triage", "Triage"], ["diagnosis", "Diagnosis"],
+        ["coverage", "สิทธิ"], ["chronic", "โรคเรื้อรัง"], ["waitMin", "รอ"], ["serviceMin", "บริการ"], ["satisfaction", "พึงพอใจ"],
+        ["lab", "Lab"], ["medicationQty", "จำนวนยา"], ["totalCost", "ค่าใช้จ่าย"], ["disposition", "Disposition"], ["nurseName", "พยาบาล"]
+      ];
+      const q = ($("tableSearch")?.value || "").trim().toLowerCase();
+      const searched = q ? rows.filter(r => [
+        r.dateText, r.visitId, r.hn, r.clinic, r.triage, r.diagnosis, r.coverage, r.chronic,
+        r.lab, r.disposition, r.nurseName, r.complaint, r.services
+      ].join(" ").toLowerCase().includes(q)) : rows;
+      const sorted = searched.slice().sort((a, b) => {
+        const av = a[tableSort.key], bv = b[tableSort.key];
+        const dir = tableSort.dir === "asc" ? 1 : -1;
+        if (typeof av === "number" || typeof bv === "number") return ((+av || 0) - (+bv || 0)) * dir;
+        return String(av ?? "").localeCompare(String(bv ?? ""), "th") * dir;
+      });
+      const sample = sorted.slice(0, tableLimit);
+      $("tableCount").textContent = `แสดง ${fmt(sample.length)} จาก ${fmt(searched.length)} แถว`;
+      $("detailTable").innerHTML = `<thead><tr>${cols.map(c => `<th class="sortable" data-key="${c[0]}">${escapeHtml(c[1])}${tableSort.key === c[0] ? (tableSort.dir === "asc" ? " ↑" : " ↓") : ""}</th>`).join("")}</tr></thead><tbody>` +
+        sample.map(r => `<tr class="${r.waitMin >= 45 || r.satisfaction < 3.8 ? "is-hot" : ""}">${cols.map(([k]) => {
+          const v = k === "totalCost" ? money(r[k]) : r[k];
+          return `<td>${k === "triage" ? `<span class="pill">${escapeHtml(r[k])}</span>` : escapeHtml(v)}</td>`;
+        }).join("")}</tr>`).join("") + "</tbody>";
+      $("detailTable").querySelectorAll("th.sortable").forEach(th => th.addEventListener("click", () => {
+        const key = th.dataset.key;
+        tableSort = { key, dir: tableSort.key === key && tableSort.dir === "asc" ? "desc" : "asc" };
+        renderTable(filteredRows);
+      }));
+    }
+    function render() {
+      renderKpis(filteredRows);
+      renderCharts(filteredRows);
+      renderTable(filteredRows);
+      setStatus(`กำลังแสดง ${fmt(filteredRows.length)} จาก ${fmt(rawRows.length)} visits`);
+    }
+
+    async function loadExcel(file) {
+      const buf = await file.arrayBuffer();
+      const wb = XLSX.read(buf, { type: "array", cellDates: true });
+      const sheetName = wb.SheetNames.includes("OPD_Visits") ? "OPD_Visits" : (wb.SheetNames.includes("OPD Visit") ? "OPD Visit" : wb.SheetNames[0]);
+      const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { defval: "" });
+      rawRows = rows.map(normalizeRow).filter(r => r.visitId || r.hn);
+      populateFilters();
+      applyFilters();
+      setStatus(`นำเข้า ${file.name} จากชีต ${sheetName} สำเร็จ: ${fmt(rawRows.length)} visits`);
+    }
+    async function loadGoogleSheet() {
+      const url = $("gasUrl").value || GOOGLE_SHEET_WEB_APP_URL;
+      if (!url) return alert("กรุณาวาง Google Apps Script Web App URL ก่อน");
+      const res = await fetch(url);
+      const json = await res.json();
+      rawRows = (json.data || json).map(normalizeRow).filter(r => r.visitId || r.hn);
+      populateFilters();
+      applyFilters();
+      setStatus(`โหลดข้อมูลจาก Google Sheet สำเร็จ: ${fmt(rawRows.length)} visits`);
+    }
+    function exportRows(type) {
+      const plain = filteredRows.map(({ date, ...r }) => r);
+      if (type === "json") download("opd_dashboard_filtered.json", JSON.stringify(plain, null, 2), "application/json");
+      else {
+        const ws = XLSX.utils.json_to_sheet(plain);
+        const csv = XLSX.utils.sheet_to_csv(ws);
+        download("opd_dashboard_filtered.csv", csv, "text/csv;charset=utf-8");
+      }
+    }
+    function download(name, content, type) {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([content], { type }));
+      a.download = name;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    }
+
+    $("excelFile").addEventListener("change", e => e.target.files[0] && loadExcel(e.target.files[0]));
+    $("loadSheet").addEventListener("click", loadGoogleSheet);
+    $("exportCsv").addEventListener("click", () => exportRows("csv"));
+    $("exportJson").addEventListener("click", () => exportRows("json"));
+    $("resetFilters").addEventListener("click", () => resetFilters(false));
+    $("activeFilters").addEventListener("click", () => resetFilters(false));
+    $("tableSearch").addEventListener("input", () => renderTable(filteredRows));
+    $("showTopRows").addEventListener("click", () => {
+      tableLimit = tableLimit === 500 ? 5000 : 500;
+      $("showTopRows").textContent = tableLimit === 500 ? "แสดง 500 แถวแรก" : "แสดงสูงสุด 5,000 แถว";
+      renderTable(filteredRows);
+    });
+    $("focusRisk").addEventListener("click", () => {
+      const triageOptions = [...$("triageFilter").options].map(o => o.value);
+      $("triageFilter").value = triageOptions.includes("เร่งด่วน") ? "เร่งด่วน" : (triageOptions.includes("ฉุกเฉิน") ? "ฉุกเฉิน" : "");
+      tableSort = { key: "waitMin", dir: "desc" };
+      applyFilters();
+    });
+    $("focusCost").addEventListener("click", () => {
+      tableSort = { key: "totalCost", dir: "desc" };
+      renderTable(filteredRows);
+      setStatus("โหมดติดตามค่าใช้จ่าย: ตารางเรียงตามค่าใช้จ่ายสูงสุด และคลิกกราฟ Cost profile เพื่อ drill-down รายคลินิก");
+    });
+    $("focusExperience").addEventListener("click", () => {
+      tableSort = { key: "satisfaction", dir: "asc" };
+      renderTable(filteredRows);
+      setStatus("โหมดประสบการณ์ผู้ป่วย: ตารางเรียงคะแนนความพึงพอใจต่ำสุด และจุดสีส้มคือ visit ที่ควรติดตาม");
+    });
+    document.querySelectorAll("select,input[type=date]").forEach(el => el.addEventListener("change", applyFilters));
+    $("gasUrl").value = GOOGLE_SHEET_WEB_APP_URL;
+    render();
+  </script>
+</body>
+</html>
